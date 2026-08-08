@@ -30,7 +30,13 @@ export function buildCaption({ name, title, serial, url }: CaptionInput): string
   const head = `${who} is building at Hacker House Goa ${EVENT.year} 🌴🛠️`;
   const motto = `Build. Ship. Launch. Repeat.\n${EVENT.host === "2:47PM STUDIO" ? "@247pmstudio" : EVENT.host}`;
   const badge = `${title ? `${no} · ${title}` : no}\nScan the QR on the pass to verify it.`;
-  const cta = "Make your own builder card:";
+
+  // The link is the sharer's own pass, not the generator, so it cannot be
+  // labelled "make your own". It has to stay /f/{id} regardless: that is the
+  // only URL whose preview shows the generated card, and pointing at the bare
+  // domain would render a generic thumbnail. Recruiting happens on the landing
+  // page itself, which leads with a Make yours call to action.
+  const cta = "My pass — make yours from here:";
 
   // Dropped in this order when a long name would push the post past 280.
   let blocks = [head, motto, badge, cta];
