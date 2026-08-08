@@ -41,6 +41,7 @@ const openingFraming = (focus: Focus, img: Decoded, f: Format) =>
 export default function Studio() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const publishInFlight = useRef<Promise<string | null> | null>(null);
 
   const [decoded, setDecoded] = useState<Decoded | null>(null);
   const [focus, setFocus] = useState<Focus>(CENTRE_FOCUS);
@@ -325,6 +326,15 @@ export default function Studio() {
     a.download = fileName();
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
+
+    // The downloaded card has a QR printed on it pointing at /f/{id}, so the
+    // record has to exist even if Share is never pressed — otherwise scanning
+    // your own pass returns nothing.
+    //
+    // Fired after the file is already saved, and deliberately not awaited: the
+    // download must stay instant, and publish() is idempotent (it returns early
+    // once published), so pressing Download then Share uploads only once.
+    void publish();
   };
 
   const copyImage = async () => {
@@ -354,8 +364,22 @@ export default function Studio() {
     return canvasToBlob(og);
   };
 
+  /** Single-flight. Download fires this in the background and Share awaits it,
+   *  so without the in-flight guard tapping both would upload the same card
+   *  twice and race two writes for one id. */
   const publish = async (): Promise<string | null> => {
     if (published) return shareUrl;
+    if (publishInFlight.current) return publishInFlight.current;
+    const run = publishOnce();
+    publishInFlight.current = run;
+    try {
+      return await run;
+    } finally {
+      publishInFlight.current = null;
+    }
+  };
+
+  const publishOnce = async (): Promise<string | null> => {
     const c = canvasRef.current;
     if (!c) return null;
     setPublishing(true);
