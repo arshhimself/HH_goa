@@ -429,7 +429,8 @@ export default function Studio() {
     const url = shareUrl;
     void publish();
 
-    const text = buildShareText({ name, title, serial, url });
+    const site = window.location.origin;
+    const text = buildShareText({ name, title, serial, url, site });
     const canvas = canvasRef.current;
 
     // Native share sheet is the only route that attaches real images. X's web
@@ -477,12 +478,14 @@ export default function Studio() {
         // the graphic, so this is a bonus rather than a requirement.
       }
     }
-    window.open(xIntentUrl(buildCaption({ name, title, serial, url }), url), "_blank");
+    window.open(xIntentUrl(buildCaption({ name, title, serial, url, site })), "_blank");
   };
 
   const copyCaption = async () => {
     try {
-      await navigator.clipboard.writeText(buildCaption({ name, title, serial, url: shareUrl }));
+      await navigator.clipboard.writeText(
+        buildCaption({ name, title, serial, url: shareUrl, site: window.location.origin }),
+      );
       setCopied("caption");
       setTimeout(() => setCopied("none"), 1800);
     } catch {
