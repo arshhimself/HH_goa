@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EVENT } from "@/lib/brand";
@@ -48,40 +49,48 @@ export default async function SharePage({ params }: PageProps<"/f/[id]">) {
   const who = rec.name.trim() || "A builder";
 
   return (
-    <div className="min-h-dvh grain flex flex-col">
-      <header className="flex items-baseline gap-5 px-6 sm:px-10 py-5 border-b rule">
-        <span className="font-cond font-black text-[22px] leading-none tracking-tight">
-          {EVENT.short}
-        </span>
+    <div className="goa-shell min-h-dvh grain flex flex-col">
+      <header className="goa-header shrink-0 h-16 flex items-center gap-4 px-4 sm:px-6 border-b rule">
+        <Link href="/" aria-label="HH Goa frame generator" className="shrink-0">
+          <Image
+            src="/brand/hacker-goa-house.svg"
+            alt={EVENT.short}
+            width={155}
+            height={135}
+            priority
+            className="goa-header-logo"
+          />
+        </Link>
+        <span className="w-px h-4 bg-white/15" />
         <span className="label">Builder pass</span>
-        <span className="label ml-auto text-sunrise hidden sm:block">{EVENT.tagline}</span>
+        <span className="label ml-auto hidden md:block text-[#ff0080]">{EVENT.tagline}</span>
         <Link
           href="/scan"
-          className="shrink-0 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.18em] bg-sunrise text-ink"
+          className="goa-scan-cta shrink-0 px-3 py-1.5 text-[11px] font-bold uppercase border bg-[#ff0080] text-white"
         >
           Scan QR
         </Link>
       </header>
 
-      <main className="flex-1 grid lg:grid-cols-[1fr_380px]">
-        <section className="p-6 sm:p-10 flex items-center justify-center">
-          {/* Deliberately a plain img: this is a fixed remote PNG on a CDN,
-              and next/image would only add a resize hop in front of it. */}
+      <main className="flex-1 grid lg:grid-cols-[1fr_420px] min-h-0">
+        <section className="goa-stage goa-canvas-bay p-5 sm:p-10 flex items-center justify-center">
+          {/* Deliberately a plain img: this is a fixed remote PNG already on a
+              CDN, and next/image would only add a resize hop in front of it. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={rec.imageUrl}
             alt={`${who} — ${rec.title}, ${EVENT.name} ${EVENT.year}`}
-            className="w-full max-w-[860px] h-auto border rule"
+            className="goa-artwork w-full max-w-[860px] h-auto border rule"
           />
         </section>
 
-        <aside className="p-6 sm:p-10 border-t lg:border-t-0 lg:border-l rule flex flex-col gap-8">
+        <aside className="goa-panel p-6 sm:p-8 border-t lg:border-t-0 lg:border-l rule flex flex-col gap-7">
           <div>
-            <span className="label">Issued to</span>
-            <h1 className="font-cond font-black text-[46px] leading-[0.95] uppercase tracking-tight mt-2">
+            <span className="label text-[#fee101]">Issued to</span>
+            <h1 className="font-cond font-black text-[46px] leading-[0.92] uppercase tracking-tight mt-2">
               {who}
             </h1>
-            <p className="text-[19px] font-bold text-sunrise tick pl-3 mt-3">{rec.title}</p>
+            <p className="text-[19px] font-bold text-[#ff0080] tick pl-3 mt-3">{rec.title}</p>
           </div>
 
           <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-t rule pt-6">
@@ -92,17 +101,27 @@ export default async function SharePage({ params }: PageProps<"/f/[id]">) {
             {rec.handle && <Row label="Handle" value={`@${rec.handle}`} />}
           </dl>
 
+          <div className="goa-verify-card border rule p-4">
+            <span className="label text-[#fee101]">Verified</span>
+            <p className="text-[14px] mt-2 leading-relaxed">
+              This pass is on record as {`NO. ${formatSerial(rec.serial)}`}. Scan the QR printed
+              on it, or{" "}
+              <Link href={`/verify/${rec.id}`} className="underline underline-offset-4 text-[#fee101]">
+                open the verification page
+              </Link>
+              .
+            </p>
+          </div>
+
           <div className="mt-auto pt-6 border-t rule">
             <Link
               href="/"
-              className="group inline-flex items-baseline gap-3 font-cond font-black text-[34px] uppercase tracking-tight text-sunrise"
+              className="group inline-flex items-baseline gap-3 font-cond font-black text-[34px] uppercase tracking-tight text-[#ff0080]"
             >
               Make yours
               <span className="text-[20px] transition-transform group-hover:translate-x-1">→</span>
             </Link>
-            <p className="label mt-3">
-              No login. Works on mobile. Takes about ten seconds.
-            </p>
+            <p className="label mt-3">No login. Works on mobile. Takes about ten seconds.</p>
             <p className="label mt-1.5">
               {EVENT.dates} · {EVENT.place} · #{EVENT.hashtag}
             </p>
