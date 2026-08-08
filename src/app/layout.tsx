@@ -1,3 +1,4 @@
+import { Analytics } from "@vercel/analytics/next";
 import type { Metadata, Viewport } from "next";
 import { EVENT } from "@/lib/brand";
 import "./globals.css";
@@ -29,7 +30,11 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full" suppressHydrationWarning>
-      <body className="min-h-full">{children}</body>
+      <body className="min-h-full">
+        {children}
+        {/* No-ops outside a Vercel deployment, so local dev sends nothing. */}
+        <Analytics />
+      </body>
     </html>
   );
 }

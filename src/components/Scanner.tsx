@@ -45,6 +45,7 @@ export default function Scanner() {
   const [status, setStatus] = useState("Camera scanner is idle.");
   const [pass, setPass] = useState<VerifyPass | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [cameraOn, setCameraOn] = useState(false);
 
   const stop = useCallback(() => {
     activeRef.current = false;
@@ -52,6 +53,7 @@ export default function Scanner() {
     rafRef.current = null;
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
+    setCameraOn(false);
   }, []);
 
   const verify = useCallback(
@@ -109,6 +111,7 @@ export default function Scanner() {
       if (!video) return;
       video.srcObject = stream;
       await video.play();
+      setCameraOn(true);
 
       const detector = new Ctor({ formats: ["qr_code"] });
       activeRef.current = true;
@@ -166,7 +169,7 @@ export default function Scanner() {
               ref={videoRef}
               playsInline
               muted
-              className="absolute inset-0 w-full h-full object-cover bg-[#031512]"
+              className={`absolute inset-0 w-full h-full object-cover bg-[#031512] transition-opacity duration-300 ${cameraOn ? "opacity-100" : "opacity-0"}`}
             />
             <div className="absolute inset-0 goa-scanner-idle" />
             <div className="absolute inset-8 goa-scanner-reticle" />
