@@ -1,3 +1,4 @@
+import { del, put } from "@vercel/blob";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -38,8 +39,30 @@ export async function GET() {
   );
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 
+  // Actually write a blob. A token can be present, well-formed and still be
+  // rejected — wrong store, revoked, or copied from BLOB_STORE_ID by mistake.
+  const blob: Record<string, unknown> = {
+    tokenPresent: !!process.env.BLOB_READ_WRITE_TOKEN,
+  };
+  if (process.env.BLOB_READ_WRITE_TOKEN) {
+    try {
+      const res = await put(`health/probe-${Date.now().toString(36)}.txt`, "ok", {
+        access: "public",
+        addRandomSuffix: false,
+        allowOverwrite: true,
+        contentType: "text/plain",
+      });
+      blob.canWrite = true;
+      blob.host = new URL(res.url).host;
+      await del(res.url).catch(() => {});
+    } catch (err) {
+      blob.canWrite = false;
+      blob.error = err instanceof Error ? err.message : String(err);
+    }
+  }
+
   const checks: Record<string, unknown> = {
-    blob: { tokenPresent: !!process.env.BLOB_READ_WRITE_TOKEN },
+    blob,
     redis: {
       configured: !!(
         (process.env.UPSTASH_REDIS_REST_URL ?? process.env.KV_REST_API_URL) &&
@@ -98,7 +121,7 @@ export async function GET() {
   checks.supabase = supabase;
 
   const ready =
-    (checks.blob as { tokenPresent: boolean }).tokenPresent &&
+    blob.canWrite === true &&
     (supabase.canWrite === true || (checks.redis as { configured: boolean }).configured);
 
   return NextResponse.json({ ready, checks }, { status: ready ? 200 : 503 });

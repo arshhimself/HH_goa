@@ -59,12 +59,20 @@ export async function POST(req: Request) {
         access: "public",
         contentType: "image/png",
         addRandomSuffix: false,
+        // v2 throws on an existing pathname unless this is set. Paths are
+        // deterministic from the reserved id, so pressing Share twice — or any
+        // retry — would otherwise fail the second time.
+        allowOverwrite: true,
         cacheControlMaxAge: 60 * 60 * 24 * 365,
       }),
       put(`og/${key}.png`, og, {
         access: "public",
         contentType: "image/png",
         addRandomSuffix: false,
+        // v2 throws on an existing pathname unless this is set. Paths are
+        // deterministic from the reserved id, so pressing Share twice — or any
+        // retry — would otherwise fail the second time.
+        allowOverwrite: true,
         cacheControlMaxAge: 60 * 60 * 24 * 365,
       }),
     ]);
