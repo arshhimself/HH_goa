@@ -47,8 +47,14 @@ export async function POST(req: Request) {
   const reserved = Number(str(form.get("serial"), 12));
   const serial = Number.isFinite(reserved) && reserved > 0 ? reserved : await nextSerial();
 
+  // Blob upload and store write are wrapped separately so a failure reports
+  // which one broke. A single catch returning "publish-failed" hides whether
+  // the blob token or the database credential is the problem, and the two have
+  // completely different fixes.
+  let imageBlob: { url: string };
+  let ogBlob: { url: string };
   try {
-    const [imageBlob, ogBlob] = await Promise.all([
+    [imageBlob, ogBlob] = await Promise.all([
       put(`f/${key}.png`, image, {
         access: "public",
         contentType: "image/png",
@@ -63,6 +69,15 @@ export async function POST(req: Request) {
       }),
     ]);
 
+  } catch (err) {
+    console.error("[publish] blob upload failed", err);
+    return NextResponse.json(
+      { error: "blob-upload-failed", stage: "blob" },
+      { status: 500 },
+    );
+  }
+
+  try {
     const rec: PassRecord = {
       id: key,
       serial,
@@ -102,8 +117,19 @@ export async function POST(req: Request) {
       ogUrl: rec.ogUrl,
       durable: hasDurableStore,
     });
-  } catch {
-    return NextResponse.json({ error: "publish-failed" }, { status: 500 });
+  } catch (err) {
+    console.error("[publish] store write failed", err);
+    return NextResponse.json(
+      {
+        error: "store-write-failed",
+        stage: "store",
+        hint:
+          "The image uploaded but the record could not be saved. Usually the " +
+          "Supabase key is the publishable key rather than a secret key, so " +
+          "RLS blocks the insert.",
+      },
+      { status: 500 },
+    );
   }
 }
 
