@@ -22,7 +22,7 @@ import { preloadThemeMarks } from "@/lib/render/goa";
 import { renderOgBoard } from "@/lib/render/og";
 import { ensureFonts } from "@/lib/render/primitives";
 import { deterministicTitle, rerollTitle } from "@/lib/titles";
-import { buildCaption, xIntentUrl } from "@/lib/share";
+import { buildCaption, buildShareText, xIntentUrl } from "@/lib/share";
 
 type Published = { id: string; serial: number; imageUrl: string } | null;
 type Tab = "photo" | "you" | "style";
@@ -423,14 +423,61 @@ export default function Studio() {
   };
 
   const shareToX = async () => {
-    // Opened synchronously so Safari does not treat it as a blocked popup after
-    // the await, then redirected once the link exists.
-    const w = window.open("", "_blank");
-    const url = await publish();
-    const caption = buildCaption({ name, title, serial, url });
-    const intent = xIntentUrl(caption, url);
-    if (w) w.location.href = intent;
-    else window.open(intent, "_blank");
+    // The share URL is known from the reserved id, so nothing here waits on the
+    // upload. publish() runs in the background to make that link resolve; it is
+    // single-flight, so this never double-uploads alongside Download.
+    const url = shareUrl;
+    void publish();
+
+    const text = buildShareText({ name, title, serial, url });
+    const canvas = canvasRef.current;
+
+    // Native share sheet is the only route that attaches real images. X's web
+    // intent takes text and a url and nothing else — there is no media
+    // parameter, and uploading media needs the API behind OAuth, which would
+    // mean the login wall the brief rules out.
+    if (canvas && typeof navigator.share === "function") {
+      try {
+        const [cardBlob, ogBlob] = await Promise.all([canvasToBlob(canvas), buildOgBlob()]);
+        const stem = (name.trim() || "builder").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+        const files = [
+          new File([cardBlob], `hhgoa-2026-${stem}.png`, { type: "image/png" }),
+          new File([ogBlob], `hhgoa-2026-${stem}-card.png`, { type: "image/png" }),
+        ];
+
+        // Some targets accept one file but not several, so fall back rather
+        // than lose the attachment entirely.
+        const payload = navigator.canShare?.({ files })
+          ? { files, text }
+          : navigator.canShare?.({ files: [files[0]] })
+            ? { files: [files[0]], text }
+            : null;
+
+        if (payload) {
+          await navigator.share(payload);
+          return;
+        }
+      } catch (err) {
+        // AbortError means the user dismissed the sheet — do not then shove a
+        // browser tab at them.
+        if ((err as { name?: string })?.name === "AbortError") return;
+      }
+    }
+
+    // Desktop fallback: put the card on the clipboard so it can be pasted
+    // straight into the composer, then open the composer with the text ready.
+    if (canvas) {
+      try {
+        const blob = await canvasToBlob(canvas);
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+        setCopied("image");
+        setTimeout(() => setCopied("none"), 2600);
+      } catch {
+        // Clipboard is blocked in some browsers; the link preview still carries
+        // the graphic, so this is a bonus rather than a requirement.
+      }
+    }
+    window.open(xIntentUrl(buildCaption({ name, title, serial, url }), url), "_blank");
   };
 
   const copyCaption = async () => {
