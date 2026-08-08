@@ -146,8 +146,19 @@ export async function savePass(rec: PassRecord): Promise<void> {
         body: JSON.stringify(toRow(rec)),
       });
       return;
-    } catch {
-      // Local envs often get the Blob token before the Supabase schema.
+    } catch (err) {
+      // Do NOT quietly fall through to memory here. On serverless the in-memory
+      // map is per-invocation, so a "successful" publish would hand back a
+      // share link that 404s the moment anyone opens it — which is exactly what
+      // happens when schema.sql has not been run. Only degrade if Redis is
+      // actually configured; otherwise surface it so publish can report.
+      console.error("[store] supabase write failed", err);
+      if (!redis) {
+        throw new Error(
+          "durable-store-write-failed: Supabase is configured but the write " +
+            "failed. Run supabase/schema.sql to create the passes table.",
+        );
+      }
     }
   }
   if (!redis) {

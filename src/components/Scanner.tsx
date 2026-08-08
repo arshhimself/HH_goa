@@ -89,52 +89,91 @@ export default function Scanner() {
     setError(null);
     setPass(null);
 
-    const Ctor = (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector;
-    if (!Ctor) {
-      setStatus("Camera QR detection is not available here.");
-      setError("Enter the pass link or code manually.");
-      return;
-    }
     if (!navigator.mediaDevices?.getUserMedia) {
       setStatus("Camera is not available here.");
       setError("Enter the pass link or code manually.");
       return;
     }
 
+    // BarcodeDetector is Chromium-only. Safari has never shipped it, and every
+    // iOS browser — Brave included — is WebKit underneath, so on a phone this
+    // is almost always absent. Camera access must not depend on it: decode
+    // falls back to jsQR over canvas frames instead.
+    const Ctor = (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector;
+    let detector: BarcodeDetectorLike | null = null;
+    if (Ctor) {
+      try {
+        detector = new Ctor({ formats: ["qr_code"] });
+      } catch {
+        detector = null;
+      }
+    }
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment" },
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } },
         audio: false,
       });
       streamRef.current = stream;
       const video = videoRef.current;
       if (!video) return;
       video.srcObject = stream;
+      video.setAttribute("playsinline", "true");
       await video.play();
       setCameraOn(true);
 
-      const detector = new Ctor({ formats: ["qr_code"] });
       activeRef.current = true;
       setStatus("Point the camera at the pass QR.");
 
+      const jsQR = detector ? null : (await import("jsqr")).default;
+      const canvas = document.createElement("canvas");
+      const cctx = canvas.getContext("2d", { willReadFrequently: true });
+      let frame = 0;
+
       const tick = async () => {
         if (!activeRef.current || !videoRef.current) return;
+        const v = videoRef.current;
         try {
-          const codes = await detector.detect(videoRef.current);
-          const raw = codes[0]?.rawValue;
-          if (raw) {
-            await verify(raw);
-            return;
+          if (detector) {
+            const codes = await detector.detect(v);
+            const raw = codes[0]?.rawValue;
+            if (raw) return void (await verify(raw));
+          } else if (jsQR && cctx && v.videoWidth) {
+            // Every third frame: decoding in JS is far heavier than the native
+            // path and a phone does not need 60fps to read a static QR.
+            if (frame++ % 3 === 0) {
+              const w = Math.min(640, v.videoWidth);
+              const h = Math.round((v.videoHeight / v.videoWidth) * w);
+              canvas.width = w;
+              canvas.height = h;
+              cctx.drawImage(v, 0, 0, w, h);
+              const hit = jsQR(cctx.getImageData(0, 0, w, h).data, w, h, {
+                inversionAttempts: "dontInvert",
+              });
+              if (hit?.data) return void (await verify(hit.data));
+            }
           }
         } catch {
-          // Detection can throw while the video is still warming up.
+          // Detection throws while the video is still warming up.
         }
         rafRef.current = requestAnimationFrame(tick);
       };
       rafRef.current = requestAnimationFrame(tick);
-    } catch {
-      setStatus("Camera permission was blocked.");
-      setError("Enter the pass link or code manually.");
+    } catch (err) {
+      const name = (err as { name?: string })?.name;
+      if (name === "NotAllowedError") {
+        setStatus("Camera permission was denied.");
+        setError("Allow camera access for this site, then tap Start camera again.");
+      } else if (name === "NotFoundError") {
+        setStatus("No camera found.");
+        setError("Enter the pass link or code manually.");
+      } else if (!window.isSecureContext) {
+        setStatus("Camera needs HTTPS.");
+        setError("Open the site over https and try again.");
+      } else {
+        setStatus("Camera could not start.");
+        setError("Enter the pass link or code manually.");
+      }
       stop();
     }
   }, [stop, verify]);
